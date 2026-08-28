@@ -1,0 +1,1532 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ESP32-S3 Oscilloscope</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Rajdhani:wght@500;600;700&family=JetBrains+Mono:wght@400;600&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --bg: #080b10;
+        --panel: #111820;
+        --panel-raised: #17222b;
+        --border: #273844;
+        --text: #e7edf0;
+        --muted: #8aa0a8;
+        --dim: #60737c;
+        --accent: #a9e34b;
+        --glow: rgba(57, 231, 95, 0.35);
+        --ch1: #fdf3e7;
+        --ch2: #00e5ff;
+      }
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      html,
+      body {
+        height: 100%;
+        overflow: hidden;
+        background: var(--bg);
+        color: var(--text);
+        font-family: "Rajdhani", sans-serif;
+        font-size: 12px;
+      }
+      body {
+        display: flex;
+        flex-direction: column;
+        background:
+          radial-gradient(
+            circle at 72% 14%,
+            rgba(0, 229, 255, 0.06),
+            transparent 28%
+          ),
+          linear-gradient(135deg, #080b10 0%, #0b1117 55%, #0a1013 100%);
+      }
+      button,
+      select,
+      input {
+        font-family: inherit;
+        font-size: 11px;
+      }
+      ::-webkit-scrollbar {
+        width: 4px;
+        background: var(--bg);
+      }
+      ::-webkit-scrollbar-thumb {
+        background: var(--border);
+        border-radius: 4px;
+      }
+
+      /* ── Header ── */
+      .header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 10px 16px;
+        border-bottom: 1px solid var(--border);
+        background: rgba(17, 24, 32, 0.92);
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+        flex-shrink: 0;
+      }
+      .logo-icon {
+        width: 5px;
+        height: 28px;
+        background: var(--accent);
+        border-radius: 2px;
+        box-shadow: 0 0 8px var(--glow);
+        margin-right: 8px;
+        animation: pulse 2.4s infinite;
+      }
+      @keyframes pulse {
+        0%,
+        100% {
+          opacity: 1;
+        }
+        50% {
+          opacity: 0.7;
+        }
+      }
+      .logo-text .title {
+        font-family: "Share Tech Mono", monospace;
+        font-size: 1.25rem;
+        letter-spacing: 0.08em;
+      }
+      .logo-text .subtitle {
+        display: block;
+        margin-top: 2px;
+        font-size: 0.6rem;
+        color: var(--dim);
+        text-transform: uppercase;
+        letter-spacing: 0.16em;
+      }
+      .status-bar {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-family: "JetBrains Mono", monospace;
+        font-size: 0.7rem;
+        color: var(--muted);
+      }
+      .status-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--dim);
+        transition: 0.3s;
+      }
+      .status-dot.connected {
+        background: #39e75f;
+        box-shadow: 0 0 6px #39e75f;
+      }
+      .status-dot.paused {
+        background: #f5a623;
+        box-shadow: 0 0 6px #f5a623;
+      }
+      .status-dot.error {
+        background: #e53935;
+        box-shadow: 0 0 6px #e53935;
+      }
+      .status-dot.single {
+        background: #ab47bc;
+        box-shadow: 0 0 6px #ab47bc;
+      }
+      .info-pill {
+        background: #0a1117;
+        padding: 3px 9px;
+        border-radius: 4px;
+        border: 1px solid var(--border);
+        color: var(--text);
+      }
+
+      /* ── Main layout ── */
+      .main {
+        display: flex;
+        flex: 1;
+        gap: 14px;
+        padding: 14px;
+        min-height: 0;
+        height: 100%;
+        align-items: stretch;
+      }
+      .sidebar {
+        width: 264px;
+        min-width: 264px;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        overflow-y: auto;
+        padding-right: 2px;
+        flex-shrink: 0;
+        height: 100%;
+        align-self: stretch;
+      }
+      .panel {
+        background: linear-gradient(
+          145deg,
+          rgba(23, 34, 43, 0.98),
+          rgba(14, 22, 29, 0.98)
+        );
+        border: 1px solid var(--border);
+        border-radius: 7px;
+        padding: 9px 11px;
+        box-shadow: 0 5px 14px rgba(0, 0, 0, 0.12);
+      }
+      .panel-title {
+        font-size: 0.6rem;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: var(--muted);
+        font-weight: 800;
+        margin-bottom: 7px;
+        display: flex;
+        align-items: center;
+        gap: 4px;
+      }
+      .panel-title::before {
+        content: "";
+        width: 4px;
+        height: 4px;
+        background: var(--accent);
+        border-radius: 1px;
+        box-shadow: 0 0 6px rgba(169, 227, 75, 0.5);
+      }
+
+      .btn-row {
+        display: flex;
+        gap: 4px;
+        flex-wrap: wrap;
+      }
+      button {
+        background: #1b2932;
+        color: var(--text);
+        border: 1px solid #344852;
+        padding: 5px 9px;
+        border-radius: 4px;
+        cursor: pointer;
+        font-weight: 600;
+        transition: 0.12s;
+        flex: 1;
+        min-width: 40px;
+      }
+      button:hover:not(:disabled) {
+        background: #263943;
+        border-color: var(--accent);
+        transform: translateY(-1px);
+      }
+      button.active {
+        background: var(--accent);
+        color: #121a0b;
+        border-color: var(--accent);
+        box-shadow: 0 0 12px rgba(169, 227, 75, 0.25);
+      }
+      button:disabled {
+        opacity: 0.3;
+        cursor: not-allowed;
+      }
+
+      .control-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 4px;
+        font-size: 0.73rem;
+      }
+      .control-row label {
+        color: var(--muted);
+        font-weight: 800;
+        margin-right: 4px;
+      }
+      select,
+      input[type="range"],
+      input[type="number"] {
+        background: #0a1117;
+        color: var(--text);
+        border: 1px solid #344852;
+        border-radius: 4px;
+        padding: 3px 5px;
+        font-family: "JetBrains Mono", monospace;
+        font-size: 0.7rem;
+      }
+      select {
+        min-width: 70px;
+      }
+      input[type="number"] {
+        width: 48px;
+        text-align: center;
+      }
+      input[type="range"] {
+        width: 100%;
+        margin: 2px 0;
+        accent-color: var(--accent);
+        height: 3px;
+      }
+      .slider-label {
+        font-size: 0.55rem;
+        color: var(--dim);
+        display: flex;
+        justify-content: space-between;
+      }
+
+      .channel-toggle {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        padding: 2px 4px;
+        border-radius: 4px;
+        cursor: pointer;
+        font-weight: 600;
+        font-size: 0.75rem;
+      }
+      .channel-toggle:hover {
+        background: rgba(255, 255, 255, 0.03);
+      }
+      .channel-toggle input {
+        display: none;
+      }
+      .ch-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        opacity: 0.4;
+        transition: 0.2s;
+      }
+      .ch-dot.on {
+        opacity: 1;
+        box-shadow: 0 0 6px currentColor;
+      }
+      .ch1-dot {
+        background: var(--ch1);
+        color: var(--ch1);
+      }
+      .ch2-dot {
+        background: var(--ch2);
+        color: var(--ch2);
+      }
+
+      /* ---- Signal Generator ---- */
+      .siggen-indicator {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 4px 0;
+        font-size: 0.8rem;
+        font-weight: 600;
+      }
+      .siggen-dot {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: #39e75f;
+        box-shadow: 0 0 10px rgba(57, 231, 95, 0.6);
+        animation: pulse 1.2s infinite;
+      }
+      .siggen-freq {
+        font-family: "JetBrains Mono", monospace;
+        color: var(--accent);
+        letter-spacing: 0.04em;
+      }
+      .siggen-note {
+        font-size: 0.6rem;
+        color: var(--dim);
+        margin-left: auto;
+      }
+
+      /* ── Scope area ── */
+      .scope-area {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+        gap: 8px;
+      }
+      .canvas-wrap {
+        flex: 1;
+        background: #0b1318;
+        border: 1px solid #31434d;
+        border-radius: 8px;
+        padding: 7px;
+        position: relative;
+        min-height: 200px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+        box-shadow:
+          inset 0 0 50px rgba(0, 0, 0, 0.7),
+          0 8px 24px rgba(0, 0, 0, 0.2);
+      }
+      canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+        background: #050a05;
+        border-radius: 4px;
+        cursor: crosshair;
+      }
+      .measurements {
+        display: flex;
+        gap: 12px;
+        padding: 7px 12px;
+        background: rgba(17, 24, 32, 0.94);
+        border: 1px solid var(--border);
+        border-radius: 7px;
+        font-size: 0.6rem;
+        flex-wrap: wrap;
+        flex-shrink: 0;
+      }
+      .meas-group {
+        display: flex;
+        gap: 12px;
+        align-items: center;
+      }
+      .meas-item {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        min-width: 34px;
+      }
+      .meas-item .label {
+        color: var(--dim);
+        font-size: 0.5rem;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+      }
+      .meas-item .value {
+        font-family: "JetBrains Mono", monospace;
+        font-size: 0.65rem;
+        font-weight: 600;
+      }
+      .meas-item.ch1 .value {
+        color: var(--ch1);
+      }
+      .meas-item.ch2 .value {
+        color: var(--ch2);
+      }
+
+      .bottom-bar {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 5px 16px;
+        font-size: 0.6rem;
+        color: var(--dim);
+        border-top: 1px solid var(--border);
+        font-family: "JetBrains Mono", monospace;
+        flex-shrink: 0;
+      }
+      .toast {
+        position: fixed;
+        bottom: 10px;
+        right: 10px;
+        background: var(--accent);
+        color: #06120a;
+        padding: 6px 14px;
+        border-radius: 6px;
+        font-weight: 700;
+        opacity: 0;
+        transform: translateY(8px);
+        transition: 0.3s;
+        pointer-events: none;
+        z-index: 100;
+        box-shadow: 0 2px 12px var(--glow);
+      }
+      .toast.show {
+        opacity: 1;
+        transform: translateY(0);
+      }
+
+      /* Responsive */
+      @media (max-width: 800px) {
+        html,
+        body {
+          overflow: auto;
+        }
+        .main {
+          flex-direction: column;
+          height: auto;
+          min-height: calc(100% - 83px);
+          padding: 10px;
+        }
+        .sidebar {
+          width: 100%;
+          min-width: 0;
+          flex-direction: row;
+          flex-wrap: wrap;
+          max-height: none;
+          overflow-y: visible;
+        }
+        .panel {
+          flex: 1 1 180px;
+          min-width: 180px;
+        }
+        .scope-area {
+          min-height: 420px;
+        }
+        .measurements {
+          gap: 8px;
+        }
+        .meas-group {
+          gap: 8px;
+        }
+        .bottom-bar {
+          gap: 8px;
+          flex-wrap: wrap;
+        }
+      }
+
+      @media (max-width: 480px) {
+        .header {
+          padding: 9px 12px;
+        }
+        .logo-text .title {
+          font-size: 1rem;
+        }
+        .status-bar {
+          gap: 5px;
+          font-size: 0.62rem;
+        }
+        .main {
+          gap: 10px;
+          padding: 8px;
+        }
+        .panel {
+          min-width: 100%;
+        }
+        .scope-area {
+          min-height: 360px;
+        }
+        .measurements {
+          justify-content: space-between;
+          padding: 7px 8px;
+        }
+        .meas-group {
+          flex: 1 1 100%;
+          justify-content: space-around;
+        }
+        .measurements > div[style] {
+          display: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="header">
+      <div style="display: flex; align-items: center; gap: 6px">
+        <div class="logo-icon"></div>
+        <div class="logo-text">
+          <span class="title">OSCILOSCOPE</span>
+          <span class="subtitle">Dual‑CH · 12‑bit</span>
+        </div>
+      </div>
+      <div class="status-bar">
+        <span class="status-dot" id="statusDot"></span>
+        <span id="statusText">Disconnected</span>
+        <span class="info-pill" id="connPill">—</span>
+      </div>
+    </div>
+
+    <div class="main">
+      <div class="sidebar" id="sidebar">
+        <!-- Connection -->
+        <div class="panel">
+          <div class="panel-title">Connection</div>
+          <div class="btn-row">
+            <button id="btnConnect">Connect</button>
+            <button id="btnDisconnect" disabled>Disconnect</button>
+          </div>
+        </div>
+
+        <!-- Acquisition -->
+        <div class="panel">
+          <div class="panel-title">Acq</div>
+          <div class="btn-row">
+            <button id="btnRun" class="active">Run</button>
+            <button id="btnStop">Stop</button>
+            <button id="btnSingle">Single</button>
+          </div>
+          <div class="control-row" style="margin-top: 2px">
+            <label>Rate</label>
+            <select id="selRate">
+              <option value="1000">1k</option>
+              <option value="5000">5k</option>
+              <option value="10000">10k</option>
+              <option value="20000" selected>20k</option>
+              <option value="50000">50k</option>
+              <option value="100000">100k</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Channels -->
+        <div class="panel">
+          <div class="panel-title">Channels</div>
+          <label class="channel-toggle">
+            <input type="checkbox" id="chkCh1" checked />
+            <span class="ch-dot ch1-dot on" id="dotCh1"></span> CH1
+            <span
+              style="margin-left: auto; color: var(--ch1); font-size: 0.6rem"
+              >GPIO1</span
+            >
+          </label>
+          <label class="channel-toggle">
+            <input type="checkbox" id="chkCh2" checked />
+            <span class="ch-dot ch2-dot on" id="dotCh2"></span> CH2
+            <span
+              style="margin-left: auto; color: var(--ch2); font-size: 0.6rem"
+              >GPIO2</span
+            >
+          </label>
+        </div>
+
+        <!-- Signal Generator (with controls) -->
+        <div class="panel">
+          <div class="panel-title">Signal Generator</div>
+          <div class="siggen-indicator">
+            <span class="siggen-dot"></span>
+            <span class="siggen-freq" id="sigFreqDisplay">1 kHz</span>
+            <span class="siggen-note">GPIO3</span>
+          </div>
+          <div class="control-row">
+            <label>Freq</label>
+            <select id="selSigFreq">
+              <option value="100">100 Hz</option>
+              <option value="200">200 Hz</option>
+              <option value="500">500 Hz</option>
+              <option value="1000" selected>1 kHz</option>
+              <option value="2000">2 kHz</option>
+              <option value="5000">5 kHz</option>
+              <option value="10000">10 kHz</option>
+              <option value="20000">20 kHz</option>
+              <option value="40000">40 kHz</option>
+            </select>
+          </div>
+          <div class="control-row">
+            <label>Duty</label>
+            <input type="range" id="rngSigDuty" min="0" max="255" value="128" />
+            <span id="sigDutyDisplay" style="min-width:32px;text-align:right;font-family:'JetBrains Mono',monospace;font-size:0.7rem;">50%</span>
+          </div>
+        </div>
+
+        <!-- Timebase -->
+        <div class="panel">
+          <div class="panel-title">Timebase</div>
+          <div class="control-row">
+            <label>Scale</label>
+            <select id="selTimebase">
+              <option value="100">100µs</option>
+              <option value="200">200µs</option>
+              <option value="500">500µs</option>
+              <option value="1000" selected>1ms</option>
+              <option value="2000">2ms</option>
+              <option value="5000">5ms</option>
+              <option value="10000">10ms</option>
+              <option value="20000">20ms</option>
+              <option value="50000">50ms</option>
+            </select>
+          </div>
+          <input
+            type="range"
+            id="rngTimebase"
+            min="0"
+            max="8"
+            value="3"
+            step="1"
+          />
+          <div class="slider-label">
+            <span>Zoom Out</span><span>Zoom In</span>
+          </div>
+        </div>
+
+        <!-- Vertical + Trigger -->
+        <div class="panel">
+          <div class="panel-title">Vertical / Trigger</div>
+          <div class="control-row">
+            <label>CH1 V/div</label
+            ><select id="selVolt1">
+              <option value="0.5">0.5</option>
+              <option value="1" selected>1</option>
+              <option value="2">2</option>
+              <option value="3.3">3.3</option>
+            </select>
+          </div>
+          <div class="control-row">
+            <label>CH2 V/div</label
+            ><select id="selVolt2">
+              <option value="0.5">0.5</option>
+              <option value="1" selected>1</option>
+              <option value="2">2</option>
+              <option value="3.3">3.3</option>
+            </select>
+          </div>
+          <div class="control-row">
+            <label>CH1 Off</label
+            ><input type="number" id="numOff1" value="0" step="0.1" />
+          </div>
+          <div class="control-row">
+            <label>CH2 Off</label
+            ><input type="number" id="numOff2" value="0" step="0.1" />
+          </div>
+          <div class="control-row">
+            <label>Trig Mode</label
+            ><select id="selTrigMode">
+              <option value="AUTO">Auto</option>
+              <option value="NORMAL" selected>Normal</option>
+              <option value="SINGLE">Single</option>
+              <option value="NONE">None</option>
+            </select>
+          </div>
+          <div class="control-row">
+            <label>Edge</label
+            ><select id="selTrigEdge">
+              <option value="RISING" selected>Rising</option>
+              <option value="FALLING">Falling</option>
+            </select>
+          </div>
+          <div class="control-row">
+            <label>Src</label
+            ><select id="selTrigSrc">
+              <option value="0" selected>CH1</option>
+              <option value="1">CH2</option>
+            </select>
+          </div>
+          <div class="control-row">
+            <label>Level</label
+            ><input
+              type="number"
+              id="numTrigLvl"
+              value="1.65"
+              step="0.05"
+              min="0"
+              max="3.3"
+            />
+          </div>
+          <input
+            type="range"
+            id="rngTrigLvl"
+            min="0"
+            max="3.3"
+            value="1.65"
+            step="0.05"
+          />
+        </div>
+
+        <!-- Cursors & Actions -->
+        <div class="panel">
+          <div class="panel-title">Cursors / Actions</div>
+          <div class="control-row">
+            <label>Enable</label><input type="checkbox" id="chkCursors" />
+          </div>
+          <div class="btn-row">
+            <button id="btnCursorX" disabled>ΔX</button>
+            <button id="btnCursorY" disabled>ΔY</button>
+            <button id="btnClear">Clear</button>
+            <button id="btnExport">CSV</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Scope area -->
+      <div class="scope-area">
+        <div class="canvas-wrap">
+          <canvas id="scopeCanvas" width="1000" height="500"></canvas>
+        </div>
+        <div class="measurements" id="measBar">
+          <div class="meas-group">
+            <div class="meas-item ch1">
+              <span class="label">Vpp</span
+              ><span class="value" id="mVpp1">—</span>
+            </div>
+            <div class="meas-item ch1">
+              <span class="label">Vmax</span
+              ><span class="value" id="mMax1">—</span>
+            </div>
+            <div class="meas-item ch1">
+              <span class="label">Vmin</span
+              ><span class="value" id="mMin1">—</span>
+            </div>
+            <div class="meas-item ch1">
+              <span class="label">Freq</span
+              ><span class="value" id="mFreq1">—</span>
+            </div>
+            <div class="meas-item ch1">
+              <span class="label">RMS</span
+              ><span class="value" id="mRms1">—</span>
+            </div>
+          </div>
+          <div style="width: 1px; background: var(--border)"></div>
+          <div class="meas-group">
+            <div class="meas-item ch2">
+              <span class="label">Vpp</span
+              ><span class="value" id="mVpp2">—</span>
+            </div>
+            <div class="meas-item ch2">
+              <span class="label">Vmax</span
+              ><span class="value" id="mMax2">—</span>
+            </div>
+            <div class="meas-item ch2">
+              <span class="label">Vmin</span
+              ><span class="value" id="mMin2">—</span>
+            </div>
+            <div class="meas-item ch2">
+              <span class="label">Freq</span
+              ><span class="value" id="mFreq2">—</span>
+            </div>
+            <div class="meas-item ch2">
+              <span class="label">RMS</span
+              ><span class="value" id="mRms2">—</span>
+            </div>
+          </div>
+          <div style="width: 1px; background: var(--border)"></div>
+          <div class="meas-group">
+            <div class="meas-item">
+              <span class="label">Rate</span
+              ><span class="value" id="mSRate">—</span>
+            </div>
+            <div class="meas-item">
+              <span class="label">Samples</span
+              ><span class="value" id="mSamples">—</span>
+            </div>
+            <div class="meas-item">
+              <span class="label">FPS</span
+              ><span class="value" id="mFps">—</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="bottom-bar">
+      <span>Binary v2.0 · 0xAA 0x55 · 12‑bit 0‑3.3V</span>
+      <span id="hintText">Connect → select port</span>
+    </div>
+    <div class="toast" id="toast">Exported</div>
+
+    <script>
+      // ─── Full JavaScript ───
+      const canvas = document.getElementById("scopeCanvas");
+      const ctx = canvas.getContext("2d", { alpha: false });
+      const $ = (id) => document.getElementById(id);
+
+      const ADC_MAX = 4095,
+        VREF = 3.3,
+        MAX_POINTS = 4000,
+        DIVS_H = 12,
+        DIVS_V = 8;
+      const DISPLAY_FILTER_ALPHA = 0.35;
+      const COLORS = {
+        bg: "#050a05",
+        gridMajor: "#1a2e1a",
+        gridMinor: "#0f1f0f",
+        centerLine: "#2a4a2a",
+        ch1: "#fdf3e7",
+        ch2: "#00e5ff",
+        cursorX: "#ffeb3b",
+        cursorY: "#ff9800",
+        trig: "#ab47bc",
+        textDim: "#6f9b79",
+      };
+
+      let port = null,
+        reader = null,
+        keepReading = false,
+        isRunning = false,
+        isSingle = false;
+      let bufCh1 = new Float64Array(MAX_POINTS),
+        bufCh2 = new Float64Array(MAX_POINTS),
+        bufIdx = 0,
+        bufFull = false;
+      let parseBuf = new Uint8Array(4096),
+        parseLen = 0;
+      let sampleCount = 0,
+        lastStats = performance.now(),
+        frameCount = 0,
+        fps = 0;
+      let cursorX1 = null,
+        cursorX2 = null,
+        cursorY1 = null,
+        cursorY2 = null,
+        dragCursor = null;
+      const settings = {
+        ch1On: true,
+        ch2On: true,
+        vDiv1: 1,
+        vDiv2: 1,
+        off1: 0,
+        off2: 0,
+        timebase: 1000,
+        trigMode: "NORMAL",
+        trigEdge: "RISING",
+        trigSrc: 0,
+        trigLvl: 1.65,
+        rate: 20000,
+        cursors: false,
+      };
+
+      function checkSerialSupport() {
+        if (!("serial" in navigator)) {
+          $("btnConnect").disabled = true;
+          setStatus("Web Serial not supported", "error");
+          $("hintText").innerText = "Use Chrome/Edge/Opera";
+          return false;
+        }
+        return true;
+      }
+      async function openPort() {
+        try {
+          port = await navigator.serial.requestPort();
+          await port.open({ baudRate: 2000000 });
+        } catch (e) {
+          port = null;
+          setStatus("Cancelled", "error");
+          return;
+        }
+        setStatus("Connected", "connected");
+        $("btnConnect").disabled = true;
+        $("btnDisconnect").disabled = false;
+        $("hintText").innerText = "Press Run";
+        keepReading = true;
+        readLoop();
+      }
+      async function closePort() {
+        keepReading = false;
+        isRunning = false;
+        isSingle = false;
+        updateRunButtons();
+        if (reader) {
+          await reader.cancel().catch(() => {});
+          reader = null;
+        }
+        if (port) {
+          await port.close().catch(() => {});
+          port = null;
+        }
+        setStatus("Disconnected", "");
+        $("btnConnect").disabled = false;
+        $("btnDisconnect").disabled = true;
+      }
+      async function readLoop() {
+        if (!port || !keepReading) return;
+        try {
+          reader = port.readable.getReader();
+          while (keepReading) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            if (value) processBytes(value);
+          }
+        } catch (e) {
+          if (e.name !== "AbortError")
+            setStatus("Read error: " + e.message, "error");
+        } finally {
+          if (reader) {
+            reader.releaseLock();
+            reader = null;
+          }
+        }
+      }
+      function handleTextLines() {
+        let start = 0;
+        for (let i = 0; i < parseLen; i++) {
+          if (parseBuf[i] === 0x0a) {
+            const lineBytes = parseBuf.slice(start, i);
+            if (lineBytes.length > 0) {
+              let printable = true;
+              for (const b of lineBytes) {
+                if (b !== 0x0d && b !== 0x09 && (b < 0x20 || b > 0x7e)) {
+                  printable = false;
+                  break;
+                }
+              }
+              if (printable) {
+                const text = new TextDecoder().decode(lineBytes).trim();
+                if (text === "SINGLE_DONE") {
+                  isSingle = false;
+                  isRunning = false;
+                  updateRunButtons();
+                  setStatus("Single-shot complete", "paused");
+                } else if (text.startsWith("ESP32S3_SCOPE:")) {
+                  setStatus(text, "connected");
+                }
+              }
+            }
+            start = i + 1;
+          }
+        }
+        if (start > 0) {
+          parseBuf.copyWithin(0, start, parseLen);
+          parseLen -= start;
+        }
+      }
+      function processBytes(chunk) {
+        if (parseLen + chunk.length > parseBuf.length) {
+          const newBuf = new Uint8Array(
+            Math.max(parseBuf.length * 2, parseLen + chunk.length),
+          );
+          newBuf.set(parseBuf.subarray(0, parseLen));
+          parseBuf = newBuf;
+        }
+        parseBuf.set(chunk, parseLen);
+        parseLen += chunk.length;
+        parseFrames();
+        handleTextLines();
+      }
+      function smoothVoltage(value, previous, alpha = DISPLAY_FILTER_ALPHA) {
+        if (!Number.isFinite(previous)) return value;
+        return previous + (value - previous) * alpha;
+      }
+      function isValidRawSample(value) {
+        return Number.isFinite(value) && value >= 0 && value <= ADC_MAX;
+      }
+      function parseFrames() {
+        let i = 0;
+        while (i + 4 <= parseLen) {
+          if (parseBuf[i] !== 0xaa || parseBuf[i + 1] !== 0x55) {
+            i++;
+            continue;
+          }
+          const count = parseBuf[i + 2];
+          const frameLen = 4 + count * 4;
+          if (i + frameLen > parseLen) break;
+          for (let s = 0; s < count; s++) {
+            const off = i + 4 + s * 4;
+            const v1 = (parseBuf[off] << 8) | parseBuf[off + 1];
+            const v2 = (parseBuf[off + 2] << 8) | parseBuf[off + 3];
+            if (isValidRawSample(v1) && isValidRawSample(v2))
+              appendSample(v1, v2);
+          }
+          parseBuf.copyWithin(i, i + frameLen, parseLen);
+          parseLen -= frameLen;
+          frameCount++;
+        }
+      }
+      function appendSample(raw1, raw2) {
+        const v1 = (raw1 / ADC_MAX) * VREF;
+        const v2 = (raw2 / ADC_MAX) * VREF;
+        const prev1 = Number.isFinite(bufCh1[bufIdx]) ? bufCh1[bufIdx] : v1;
+        const prev2 = Number.isFinite(bufCh2[bufIdx]) ? bufCh2[bufIdx] : v2;
+        bufCh1[bufIdx] = smoothVoltage(v1, prev1, DISPLAY_FILTER_ALPHA);
+        bufCh2[bufIdx] = smoothVoltage(v2, prev2, DISPLAY_FILTER_ALPHA);
+        bufIdx++;
+        if (bufIdx >= MAX_POINTS) {
+          bufIdx = 0;
+          bufFull = true;
+        }
+        sampleCount++;
+      }
+      let cmdQueue = Promise.resolve();
+      function sendCmd(cmd) {
+        cmdQueue = cmdQueue
+          .then(async () => {
+            if (!port || !port.writable) return;
+            const writer = port.writable.getWriter();
+            try {
+              await writer.write(new TextEncoder().encode(cmd + "\n"));
+            } finally {
+              writer.releaseLock();
+            }
+          })
+          .catch(() => {});
+        return cmdQueue;
+      }
+      function startRun() {
+        if (!port) {
+          setStatus("Not connected", "error");
+          return;
+        }
+        isRunning = true;
+        isSingle = false;
+        pushSettings();
+        sendCmd("START");
+        updateRunButtons();
+        setStatus("Running", "connected");
+        $("hintText").innerText = "Acquiring";
+      }
+      function stopRun() {
+        isRunning = false;
+        isSingle = false;
+        if (port) sendCmd("STOP");
+        updateRunButtons();
+        setStatus("Stopped", "paused");
+      }
+      function doSingle() {
+        if (!port) {
+          setStatus("Not connected", "error");
+          return;
+        }
+        isRunning = true;
+        isSingle = true;
+        pushSettings();
+        sendCmd("SINGLE");
+        updateRunButtons();
+        setStatus("Single-shot armed", "single");
+      }
+      function pushSettings() {
+        sendCmd(`RATE:${settings.rate}`);
+        sendCmd(
+          `TRIG:${settings.trigMode}:${settings.trigEdge}:${Math.round((settings.trigLvl / VREF) * ADC_MAX)}:${settings.trigSrc}`,
+        );
+        sendCmd(`CH1:${settings.ch1On ? 1 : 0}`);
+        sendCmd(`CH2:${settings.ch2On ? 1 : 0}`);
+      }
+      function updateRunButtons() {
+        $("btnRun").classList.toggle("active", isRunning && !isSingle);
+        $("btnStop").classList.toggle("active", !isRunning);
+        $("btnSingle").classList.toggle("active", isSingle);
+      }
+
+      function resizeCanvas() {
+        const wrap = canvas.parentElement;
+        const dpr = window.devicePixelRatio || 1;
+        const rect = wrap.getBoundingClientRect();
+        const w = Math.max(rect.width - 8, 320);
+        const h = Math.max(rect.height - 8, 200);
+        canvas.width = Math.floor(w * dpr);
+        canvas.height = Math.floor(h * dpr);
+        canvas.style.width = w + "px";
+        canvas.style.height = h + "px";
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+      function getChronoIdx(i, count) {
+        if (!bufFull) return i;
+        return (bufIdx + i) % MAX_POINTS;
+      }
+      function draw() {
+        const W = canvas.width / (window.devicePixelRatio || 1),
+          H = canvas.height / (window.devicePixelRatio || 1);
+        ctx.fillStyle = COLORS.bg;
+        ctx.fillRect(0, 0, W, H);
+        const divW = W / DIVS_H,
+          divH = H / DIVS_V;
+        ctx.strokeStyle = COLORS.gridMajor;
+        ctx.lineWidth = 1;
+        for (let i = 0; i <= DIVS_H; i++) {
+          ctx.beginPath();
+          ctx.moveTo(i * divW, 0);
+          ctx.lineTo(i * divW, H);
+          ctx.stroke();
+        }
+        for (let i = 0; i <= DIVS_V; i++) {
+          ctx.beginPath();
+          ctx.moveTo(0, i * divH);
+          ctx.lineTo(W, i * divH);
+          ctx.stroke();
+        }
+        ctx.strokeStyle = COLORS.gridMinor;
+        ctx.lineWidth = 0.5;
+        for (let i = 0; i < DIVS_H * 5; i++) {
+          const x = (i * divW) / 5;
+          ctx.beginPath();
+          ctx.moveTo(x, 0);
+          ctx.lineTo(x, H);
+          ctx.stroke();
+        }
+        for (let i = 0; i < DIVS_V * 5; i++) {
+          const y = (i * divH) / 5;
+          ctx.beginPath();
+          ctx.moveTo(0, y);
+          ctx.lineTo(W, y);
+          ctx.stroke();
+        }
+        ctx.strokeStyle = COLORS.centerLine;
+        ctx.lineWidth = 1;
+        ctx.setLineDash([6, 4]);
+        ctx.beginPath();
+        ctx.moveTo(0, H / 2);
+        ctx.lineTo(W, H / 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        const trigVDiv =
+          settings.trigSrc === 0 ? settings.vDiv1 : settings.vDiv2;
+        const trigY = H / 2 - ((settings.trigLvl - 1.65) / trigVDiv) * divH;
+        if (trigY >= 0 && trigY <= H) {
+          ctx.strokeStyle = COLORS.trig;
+          ctx.lineWidth = 1;
+          ctx.setLineDash([4, 3]);
+          ctx.beginPath();
+          ctx.moveTo(0, trigY);
+          ctx.lineTo(W, trigY);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.fillStyle = COLORS.trig;
+          ctx.font = "9px monospace";
+          ctx.fillText("T", 3, trigY - 3);
+        }
+        const count = bufFull ? MAX_POINTS : bufIdx;
+        if (count < 2) {
+          requestAnimationFrame(draw);
+          return;
+        }
+        const points = Math.min(count, Math.floor(W));
+        const step = count / points;
+        const v2y = (v, vDiv, off) => H / 2 - ((v - 1.65 + off) / vDiv) * divH;
+        if (settings.ch1On) {
+          ctx.beginPath();
+          ctx.strokeStyle = COLORS.ch1;
+          ctx.lineWidth = 1.5;
+          ctx.lineJoin = "round";
+          let first = true;
+          for (let i = 0; i < points; i++) {
+            const src = getChronoIdx(Math.floor(i * step), count);
+            const x = i * (W / points);
+            const y = v2y(bufCh1[src], settings.vDiv1, settings.off1);
+            if (first) {
+              ctx.moveTo(x, y);
+              first = false;
+            } else ctx.lineTo(x, y);
+          }
+          ctx.stroke();
+          ctx.save();
+          ctx.globalAlpha = 0.12;
+          ctx.lineWidth = 4;
+          ctx.stroke();
+          ctx.restore();
+        }
+        if (settings.ch2On) {
+          ctx.beginPath();
+          ctx.strokeStyle = COLORS.ch2;
+          ctx.lineWidth = 1.5;
+          ctx.lineJoin = "round";
+          let first = true;
+          for (let i = 0; i < points; i++) {
+            const src = getChronoIdx(Math.floor(i * step), count);
+            const x = i * (W / points);
+            const y = v2y(bufCh2[src], settings.vDiv2, settings.off2);
+            if (first) {
+              ctx.moveTo(x, y);
+              first = false;
+            } else ctx.lineTo(x, y);
+          }
+          ctx.stroke();
+          ctx.save();
+          ctx.globalAlpha = 0.12;
+          ctx.lineWidth = 4;
+          ctx.stroke();
+          ctx.restore();
+        }
+        if (settings.cursors) drawCursors(W, H, divW, divH);
+        ctx.font = "8px monospace";
+        ctx.fillStyle = COLORS.textDim;
+        ctx.fillText(`${settings.timebase} µs/div`, W - 72, H - 6);
+        ctx.fillStyle = COLORS.ch1;
+        ctx.fillText(`CH1 ${settings.vDiv1.toFixed(1)}V`, 6, 12);
+        ctx.fillStyle = COLORS.ch2;
+        ctx.fillText(`CH2 ${settings.vDiv2.toFixed(1)}V`, 6, 24);
+        requestAnimationFrame(draw);
+      }
+      function drawCursors(W, H, divW, divH) {
+        ctx.setLineDash([3, 3]);
+        ctx.lineWidth = 1;
+        if (cursorX1 !== null) {
+          ctx.strokeStyle = COLORS.cursorX;
+          ctx.beginPath();
+          ctx.moveTo(cursorX1, 0);
+          ctx.lineTo(cursorX1, H);
+          ctx.stroke();
+        }
+        if (cursorX2 !== null && cursorX2 !== cursorX1) {
+          ctx.strokeStyle = COLORS.cursorX;
+          ctx.beginPath();
+          ctx.moveTo(cursorX2, 0);
+          ctx.lineTo(cursorX2, H);
+          ctx.stroke();
+          const dx =
+            (Math.abs(cursorX2 - cursorX1) / W) * DIVS_H * settings.timebase;
+          ctx.fillStyle = COLORS.cursorX;
+          ctx.fillText(
+            `ΔX ${(dx / 1000).toFixed(2)}ms`,
+            Math.min(cursorX1, cursorX2) + 4,
+            H - 20,
+          );
+        }
+        if (cursorY1 !== null) {
+          ctx.strokeStyle = COLORS.cursorY;
+          ctx.beginPath();
+          ctx.moveTo(0, cursorY1);
+          ctx.lineTo(W, cursorY1);
+          ctx.stroke();
+        }
+        if (cursorY2 !== null && cursorY2 !== cursorY1) {
+          ctx.strokeStyle = COLORS.cursorY;
+          ctx.beginPath();
+          ctx.moveTo(0, cursorY2);
+          ctx.lineTo(W, cursorY2);
+          ctx.stroke();
+          const dy = (Math.abs(cursorY2 - cursorY1) / divH) * settings.vDiv1;
+          ctx.fillStyle = COLORS.cursorY;
+          ctx.fillText(
+            `ΔY ${dy.toFixed(2)}V`,
+            8,
+            Math.min(cursorY1, cursorY2) - 4,
+          );
+        }
+        ctx.setLineDash([]);
+      }
+
+      function updateMeasurements() {
+        const count = bufFull ? MAX_POINTS : bufIdx;
+        if (count < 10) return;
+        const measure = (buf) => {
+          let min = Infinity,
+            max = -Infinity,
+            sum = 0,
+            sumSq = 0;
+          for (let i = 0; i < count; i++) {
+            const v = buf[getChronoIdx(i, count)];
+            if (v < min) min = v;
+            if (v > max) max = v;
+            sum += v;
+            sumSq += v * v;
+          }
+          const vpp = max - min,
+            rms = Math.sqrt(sumSq / count);
+          let crossings = 0;
+          const mid = (max + min) / 2;
+          let prev = buf[getChronoIdx(0, count)] > mid;
+          for (let i = 1; i < count; i++) {
+            const curr = buf[getChronoIdx(i, count)] > mid;
+            if (curr !== prev) crossings++;
+            prev = curr;
+          }
+          const dt = count / settings.rate;
+          const freq = crossings / 2 / dt;
+          return { vpp, max, min, freq, rms };
+        };
+        const m1 = measure(bufCh1);
+        $("mVpp1").innerText = m1.vpp.toFixed(2) + "V";
+        $("mMax1").innerText = m1.max.toFixed(2) + "V";
+        $("mMin1").innerText = m1.min.toFixed(2) + "V";
+        $("mFreq1").innerText =
+          m1.freq > 0.1
+            ? m1.freq < 1000
+              ? m1.freq.toFixed(1) + "Hz"
+              : (m1.freq / 1000).toFixed(2) + "kHz"
+            : "—";
+        $("mRms1").innerText = m1.rms.toFixed(2) + "V";
+        const m2 = measure(bufCh2);
+        $("mVpp2").innerText = m2.vpp.toFixed(2) + "V";
+        $("mMax2").innerText = m2.max.toFixed(2) + "V";
+        $("mMin2").innerText = m2.min.toFixed(2) + "V";
+        $("mFreq2").innerText =
+          m2.freq > 0.1
+            ? m2.freq < 1000
+              ? m2.freq.toFixed(1) + "Hz"
+              : (m2.freq / 1000).toFixed(2) + "kHz"
+            : "—";
+        $("mRms2").innerText = m2.rms.toFixed(2) + "V";
+        $("mSRate").innerText = (settings.rate / 1000).toFixed(0) + "kSps";
+        $("mSamples").innerText = count.toLocaleString();
+        $("mFps").innerText = fps.toFixed(0);
+      }
+      function exportCSV() {
+        const count = bufFull ? MAX_POINTS : bufIdx;
+        if (count < 2) return;
+        let csv = "time_s,ch1_V,ch2_V\n";
+        const dt = 1 / settings.rate;
+        for (let i = 0; i < count; i++) {
+          const idx = getChronoIdx(i, count);
+          csv += `${(i * dt).toExponential(6)},${bufCh1[idx].toFixed(4)},${bufCh2[idx].toFixed(4)}\n`;
+        }
+        const blob = new Blob([csv], { type: "text/csv" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `scope_${new Date().toISOString().replace(/[:.]/g, "-")}.csv`;
+        a.click();
+        URL.revokeObjectURL(url);
+        const toast = $("toast");
+        toast.classList.add("show");
+        setTimeout(() => toast.classList.remove("show"), 2000);
+      }
+      function setStatus(text, cls) {
+        $("statusText").innerText = text;
+        $("statusDot").className = "status-dot " + cls;
+        const info = port ? port.getInfo() : null;
+        $("connPill").innerText = port
+          ? info?.usbVendorId?.toString(16).toUpperCase() || "ESP32"
+          : "—";
+      }
+
+      // ---- Event listeners ----
+      $("btnConnect").onclick = openPort;
+      $("btnDisconnect").onclick = closePort;
+      $("btnRun").onclick = startRun;
+      $("btnStop").onclick = stopRun;
+      $("btnSingle").onclick = doSingle;
+      $("btnClear").onclick = () => {
+        bufIdx = 0;
+        bufFull = false;
+      };
+      $("btnExport").onclick = exportCSV;
+      $("chkCh1").onchange = (e) => {
+        settings.ch1On = e.target.checked;
+        $("dotCh1").classList.toggle("on", settings.ch1On);
+        pushSettings();
+      };
+      $("chkCh2").onchange = (e) => {
+        settings.ch2On = e.target.checked;
+        $("dotCh2").classList.toggle("on", settings.ch2On);
+        pushSettings();
+      };
+      $("selRate").onchange = (e) => {
+        settings.rate = parseInt(e.target.value);
+        pushSettings();
+      };
+      $("selTimebase").onchange = (e) => {
+        settings.timebase = parseInt(e.target.value);
+        $("rngTimebase").value = $("selTimebase").selectedIndex;
+      };
+      $("rngTimebase").oninput = (e) => {
+        $("selTimebase").selectedIndex = e.target.value;
+        settings.timebase = parseInt($("selTimebase").value);
+      };
+      $("selVolt1").onchange = (e) => {
+        settings.vDiv1 = parseFloat(e.target.value);
+      };
+      $("selVolt2").onchange = (e) => {
+        settings.vDiv2 = parseFloat(e.target.value);
+      };
+      $("numOff1").onchange = (e) => {
+        settings.off1 = parseFloat(e.target.value);
+      };
+      $("numOff2").onchange = (e) => {
+        settings.off2 = parseFloat(e.target.value);
+      };
+      $("selTrigMode").onchange = (e) => {
+        settings.trigMode = e.target.value;
+        pushSettings();
+      };
+      $("selTrigEdge").onchange = (e) => {
+        settings.trigEdge = e.target.value;
+        pushSettings();
+      };
+      $("selTrigSrc").onchange = (e) => {
+        settings.trigSrc = parseInt(e.target.value);
+        pushSettings();
+      };
+      $("numTrigLvl").onchange = (e) => {
+        settings.trigLvl = parseFloat(e.target.value);
+        $("rngTrigLvl").value = settings.trigLvl;
+        pushSettings();
+      };
+      $("rngTrigLvl").oninput = (e) => {
+        settings.trigLvl = parseFloat(e.target.value);
+        $("numTrigLvl").value = settings.trigLvl.toFixed(2);
+        pushSettings();
+      };
+      $("chkCursors").onchange = (e) => {
+        settings.cursors = e.target.checked;
+        $("btnCursorX").disabled = !settings.cursors;
+        $("btnCursorY").disabled = !settings.cursors;
+        if (!settings.cursors) {
+          cursorX1 = cursorX2 = cursorY1 = cursorY2 = null;
+        }
+      };
+      $("btnCursorX").onclick = () => {
+        if (!settings.cursors) return;
+        const w = canvas.getBoundingClientRect().width;
+        cursorX1 = w / 3;
+        cursorX2 = (w * 2) / 3;
+      };
+      $("btnCursorY").onclick = () => {
+        if (!settings.cursors) return;
+        const h = canvas.getBoundingClientRect().height;
+        cursorY1 = h / 3;
+        cursorY2 = (h * 2) / 3;
+      };
+
+      // ---- Signal Generator controls ----
+      $("selSigFreq").onchange = function() {
+        const freq = parseInt(this.value);
+        sendCmd("SIGFREQ:" + freq);
+        $("sigFreqDisplay").innerText = (freq >= 1000) ? (freq/1000).toFixed(0) + " kHz" : freq + " Hz";
+      };
+      $("rngSigDuty").oninput = function() {
+        const duty = parseInt(this.value);
+        const percent = Math.round((duty / 255) * 100);
+        $("sigDutyDisplay").innerText = percent + "%";
+        sendCmd("SIGDUTY:" + duty);
+      };
+
+      // ---- Canvas mouse events ----
+      canvas.addEventListener("mousedown", (e) => {
+        if (!settings.cursors) return;
+        const rect = canvas.getBoundingClientRect();
+        const x = e.clientX - rect.left,
+          y = e.clientY - rect.top;
+        let best = null,
+          bestDist = 20;
+        [cursorX1, cursorX2].forEach((cx, i) => {
+          if (cx !== null) {
+            const d = Math.abs(cx - x);
+            if (d < bestDist) {
+              bestDist = d;
+              best = "x" + (i + 1);
+            }
+          }
+        });
+        [cursorY1, cursorY2].forEach((cy, i) => {
+          if (cy !== null) {
+            const d = Math.abs(cy - y);
+            if (d < bestDist) {
+              bestDist = d;
+              best = "y" + (i + 1);
+            }
+          }
+        });
+        if (best) {
+          dragCursor = best;
+          return;
+        }
+        if (cursorX1 === null) cursorX1 = x;
+        else if (cursorX2 === null) cursorX2 = x;
+        else if (cursorY1 === null) cursorY1 = y;
+        else if (cursorY2 === null) cursorY2 = y;
+      });
+      canvas.addEventListener("mousemove", (e) => {
+        if (!dragCursor) return;
+        const rect = canvas.getBoundingClientRect();
+        const x = e.clientX - rect.left,
+          y = e.clientY - rect.top;
+        if (dragCursor === "x1") cursorX1 = x;
+        if (dragCursor === "x2") cursorX2 = x;
+        if (dragCursor === "y1") cursorY1 = y;
+        if (dragCursor === "y2") cursorY2 = y;
+      });
+      canvas.addEventListener("mouseup", () => {
+        dragCursor = null;
+      });
+      canvas.addEventListener("mouseleave", () => {
+        dragCursor = null;
+      });
+      canvas.addEventListener("dblclick", () => {
+        cursorX1 = cursorX2 = cursorY1 = cursorY2 = null;
+      });
+
+      setInterval(() => {
+        const now = performance.now();
+        const dt = (now - lastStats) / 1000;
+        fps = frameCount / dt;
+        frameCount = 0;
+        lastStats = now;
+        updateMeasurements();
+      }, 500);
+      if ("serial" in navigator) {
+        navigator.serial.addEventListener("disconnect", (e) => {
+          if (e.target === port) {
+            closePort();
+            setStatus("Device disconnected", "error");
+          }
+        });
+      }
+      window.addEventListener("resize", resizeCanvas);
+      checkSerialSupport();
+      resizeCanvas();
+      requestAnimationFrame(draw);
+    </script>
+  </body>
+</html>
