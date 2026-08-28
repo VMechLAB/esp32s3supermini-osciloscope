@@ -78,3 +78,4 @@ Arduino C++ for the ESP32 core.
 - Only two channels — the ESP32-S3 has two usable ADC-capable pins for this setup.
 - Trigger is UI-only for now, no hardware triggering.
 - OLED refreshes every 250 ms — fine for slow signals, not real-time animation.
+ps.You can lower it to 100ms and still get 50ish frames and no issues I didnt have the need to lower it more than that
