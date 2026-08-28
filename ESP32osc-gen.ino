@@ -1,3 +1,20 @@
+/*
+ * ESP32-S3 SuperMini Dual-Channel Oscilloscope and a PWM generator
+ * Firmware for web UI (Web Serial) + OLED display
+ * 
+ * Protocol:
+ *   - ASCII commands (newline terminated):
+ *       START          -> begin continuous streaming
+ *       STOP           -> stop streaming
+ *       SINGLE         -> capture 2000 samples, send, then "SINGLE_DONE"
+ *       RATE:<hz>      -> set sample rate (e.g. RATE:20000)
+ *       CH1:<0|1>      -> enable/disable channel 1
+ *       CH2:<0|1>      -> enable/disable channel 2
+ *       CH3:<var>      -> Change the frequency and duty cycles
+ *         Made by : VMechLAB - Vasilije Jovanovic
+ */
+
+
 #include <U8g2lib.h>
 
 // pins
